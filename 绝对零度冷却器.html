@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>❄️ 绝对零度冷却器 · 增强版</title>
+    <style>
+        /* ---------- 全局 ---------- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&display=swap');
+
+        body {
+            font-family: 'JetBrains Mono', 'Courier New', monospace;
+            background: #070b16;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            overflow: hidden;
+            color: #e0f0ff;
+            user-select: none;
+        }
+
+        /* ---------- Canvas 粒子背景 ---------- */
+        #particleCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* ---------- 主容器 ---------- */
+        .container {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 760px;
+            background: rgba(8, 14, 30, 0.65);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-radius: 48px;
+            padding: 36px 40px 32px;
+            border: 1px solid rgba(80, 180, 255, 0.08);
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+            transition: border-color 0.6s, box-shadow 0.6s;
+        }
+        .container.cooling {
+            border-color: rgba(100, 180, 255, 0.2);
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8), 0 0 60px rgba(60, 140, 255, 0.06);
+        }
+        .container.absolute-zero {
+            border-color: rgba(150, 120, 255, 0.35);
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8), 0 0 80px rgba(120, 80, 255, 0.12);
+        }
+        .container.paused {
+            border-color: rgba(255, 200, 80, 0.2);
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8), 0 0 60px rgba(255, 200, 80, 0.04);
+        }
+
+        /* ---------- 头部 ---------- */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .logo-icon {
+            font-size: 26px;
+            filter: drop-shadow(0 0 18px rgba(100, 180, 255, 0.25));
+            animation: pulse-icon 4s ease-in-out infinite;
+        }
+        @keyframes pulse-icon {
+            0%,
+            100% {
+                transform: scale(1) rotate(0deg);
+            }
+            50% {
+                transform: scale(1.08) rotate(3deg);
+            }
+        }
+        .logo h1 {
+            font-size: 20px;
+            font-weight: 600;
+            background: linear-gradient(135deg, #8ab4ff, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 0.5px;
+        }
+        .badge {
+            font-size: 11px;
+            padding: 4px 14px;
+            border-radius: 30px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            color: rgba(255, 255, 255, 0.2);
+            letter-spacing: 0.5px;
+        }
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.3);
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #4ade80;
+            box-shadow: 0 0 12px rgba(74, 222, 128, 0.3);
+            transition: 0.4s;
+        }
+        .status-dot.cooling {
+            background: #facc15;
+            box-shadow: 0 0 20px rgba(250, 204, 21, 0.5);
+            animation: blink-dot 0.5s ease-in-out infinite alternate;
+        }
+        .status-dot.zero {
+            background: #a78bfa;
+            box-shadow: 0 0 28px rgba(167, 139, 250, 0.6);
+            animation: blink-dot 0.3s ease-in-out infinite alternate;
+        }
+        .status-dot.paused {
+            background: #fbbf24;
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.4);
+            animation: none;
+        }
+        @keyframes blink-dot {
+            0% {
+                opacity: 0.3;
+                transform: scale(0.8);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1.3);
+            }
+        }
+
+        /* ---------- 温度计区域 ---------- */
+        .thermo-area {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 40px;
+            padding: 12px 0 6px;
+            position: relative;
+        }
+
+        .thermometer {
+            position: relative;
+            width: 50px;
+            height: 260px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 30px;
+            border: 1.5px solid rgba(255, 255, 255, 0.06);
+            overflow: hidden;
+            box-shadow: inset 0 4px 20px rgba(0, 0, 0, 0.5), 0 0 30px rgba(60, 140, 255, 0.03);
+            flex-shrink: 0;
+        }
+        .thermometer-fill {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 0%;
+            border-radius: 0 0 30px 30px;
+            background: linear-gradient(180deg, #ff6b6b, #ff9f43, #4facfe, #7c6aff, #a855f7);
+            background-size: 100% 400%;
+            background-position: bottom;
+            transition: height 0.08s linear, background-position 0.08s linear;
+            box-shadow: 0 0 30px rgba(100, 140, 255, 0.1);
+        }
+        .thermometer-fill.zero-glow {
+            box-shadow: 0 0 50px rgba(167, 139, 250, 0.25), inset 0 0 30px rgba(167, 139, 250, 0.05);
+        }
+        .thermometer-scale {
+            position: absolute;
+            right: -28px;
+            top: 4px;
+            bottom: 4px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            font-size: 8px;
+            color: rgba(255, 255, 255, 0.1);
+            font-weight: 300;
+            letter-spacing: 0.5px;
+        }
+        .thermometer-scale span {
+            transform: translateX(2px);
+        }
+
+        .temp-display {
+            text-align: center;
+            flex: 1;
+        }
+        .temp-value {
+            font-size: 72px;
+            font-weight: 300;
+            line-height: 1;
+            letter-spacing: 2px;
+            color: #eef5ff;
+            text-shadow: 0 0 40px rgba(60, 140, 255, 0.05);
+            transition: color 0.3s;
+            font-feature-settings: "tnum";
+        }
+        .temp-value.cold {
+            color: #a78bfa;
+            text-shadow: 0 0 50px rgba(167, 139, 250, 0.15);
+        }
+        .temp-value.zero {
+            color: #c084fc;
+            text-shadow: 0 0 70px rgba(167, 139, 250, 0.25);
+            animation: pulse-zero 2s ease-in-out infinite;
+        }
+        @keyframes pulse-zero {
+            0%,
+            100% {
+                text-shadow: 0 0 40px rgba(167, 139, 250, 0.2);
+            }
+            50% {
+                text-shadow: 0 0 80px rgba(167, 139, 250, 0.4);
+            }
+        }
+        .temp-unit {
+            font-size: 20px;
+            font-weight: 300;
+            color: rgba(255, 255, 255, 0.25);
+            margin-top: 2px;
+            letter-spacing: 2px;
+        }
+        .temp-state {
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.15);
+            margin-top: 10px;
+            letter-spacing: 1px;
+            min-height: 20px;
+            transition: 0.3s;
+        }
+        .temp-state.active {
+            color: rgba(167, 139, 250, 0.5);
+        }
+        .temp-state.zero-state {
+            color: #a78bfa;
+            animation: glow-state 1.5s ease-in-out infinite alternate;
+        }
+        @keyframes glow-state {
+            0% {
+                opacity: 0.6;
+            }
+            100% {
+                opacity: 1;
+            }
+        }
+
+        /* ---------- 进度条 ---------- */
+        .progress-section {
+            margin: 12px 0 16px;
+        }
+        .progress-track {
+            width: 100%;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.04);
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            border-radius: 10px;
+            background: linear-gradient(90deg, #4f8cff, #a78bfa, #f472b6);
+            background-size: 200% 100%;
+            transition: width 0.05s linear;
+            box-shadow: 0 0 20px rgba(79, 140, 255, 0.1);
+        }
+        .progress-bar.glow {
+            animation: shimmer-progress 1.2s ease-in-out infinite alternate;
+        }
+        @keyframes shimmer-progress {
+            0% {
+                background-position: 0% 0%;
+            }
+            100% {
+                background-position: 100% 0%;
+            }
+        }
+        .progress-label {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 8px;
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.1);
+            letter-spacing: 0.5px;
+        }
+        .progress-label .status-text {
+            color: rgba(255, 255, 255, 0.2);
+            transition: 0.3s;
+        }
+        .progress-label .status-text.cooling {
+            color: #8ab4ff;
+        }
+        .progress-label .status-text.done {
+            color: #a78bfa;
+        }
+        .progress-label .status-text.paused {
+            color: #fbbf24;
+        }
+
+        /* ---------- 控制条 ---------- */
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            margin: 6px 0 14px;
+            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .control-group label {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.2);
+            letter-spacing: 0.5px;
+            white-space: nowrap;
+        }
+        .control-group input[type="range"] {
+            width: 100px;
+            height: 4px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 4px;
+            outline: none;
+            transition: 0.2s;
+        }
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #8ab4ff, #6a8cff);
+            cursor: pointer;
+            box-shadow: 0 0 16px rgba(100, 160, 255, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+        .control-group input[type="range"]::-moz-range-thumb {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #8ab4ff;
+            cursor: pointer;
+            border: none;
+        }
+        .control-group .duration-value {
+            font-family: 'Courier New', monospace;
+            font-size: 16px;
+            font-weight: 500;
+            color: #e0edff;
+            min-width: 36px;
+            text-align: center;
+        }
+        .control-group .duration-unit {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.15);
+            margin-left: -4px;
+        }
+
+        .action-btn {
+            padding: 10px 24px;
+            border-radius: 60px;
+            border: none;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.3s;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            justify-content: center;
+            background: linear-gradient(135deg, #0a2a5a, #1a3a7a);
+            color: #7dd3fc;
+            box-shadow: 0 4px 24px rgba(60, 160, 255, 0.12);
+            border: 1px solid rgba(100, 180, 255, 0.08);
+            flex: 0 1 auto;
+        }
+        .action-btn:not(:disabled):hover {
+            box-shadow: 0 8px 40px rgba(60, 160, 255, 0.25);
+            transform: translateY(-2px);
+            color: #bae6fd;
+            border-color: rgba(100, 180, 255, 0.2);
+        }
+        .action-btn:disabled {
+            opacity: 0.25;
+            cursor: not-allowed;
+            transform: scale(0.96) !important;
+            filter: grayscale(0.4);
+        }
+        .action-btn:not(:disabled):active {
+            transform: scale(0.94);
+        }
+        .action-btn.pause-btn {
+            background: linear-gradient(135deg, #2a2a0a, #3a3a1a);
+            color: #fbbf24;
+            border-color: rgba(255, 200, 80, 0.1);
+        }
+        .action-btn.pause-btn:not(:disabled):hover {
+            box-shadow: 0 8px 40px rgba(255, 200, 80, 0.15);
+            color: #fcd34d;
+            border-color: rgba(255, 200, 80, 0.2);
+        }
+        .action-btn .icon {
+            font-size: 16px;
+        }
+
+        .btn-reset {
+            padding: 10px 20px;
+            border-radius: 60px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            background: rgba(255, 255, 255, 0.02);
+            color: rgba(255, 255, 255, 0.15);
+            font-family: inherit;
+            font-size: 13px;
+            cursor: pointer;
+            transition: 0.25s;
+            flex: 0 1 auto;
+        }
+        .btn-reset:not(:disabled):hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: rgba(255, 255, 255, 0.4);
+            border-color: rgba(255, 255, 255, 0.08);
+        }
+        .btn-reset:disabled {
+            opacity: 0.2;
+            cursor: not-allowed;
+        }
+
+        /* ---------- 日志 ---------- */
+        .log-section {
+            margin-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.03);
+            padding-top: 14px;
+        }
+        .log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .log-header h3 {
+            font-size: 11px;
+            font-weight: 400;
+            color: rgba(255, 255, 255, 0.1);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .log-clear {
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.05);
+            background: none;
+            border: none;
+            cursor: pointer;
+            transition: 0.2s;
+            font-family: inherit;
+            padding: 2px 10px;
+            border-radius: 12px;
+        }
+        .log-clear:hover {
+            color: rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.03);
+        }
+        .log-list {
+            max-height: 72px;
+            overflow-y: auto;
+            padding-right: 4px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .log-list::-webkit-scrollbar {
+            width: 3px;
+        }
+        .log-list::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+        }
+        .log-item {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.12);
+            font-family: 'Courier New', monospace;
+            padding: 3px 10px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.01);
+            display: flex;
+            justify-content: space-between;
+            animation: fade-log 0.3s ease;
+        }
+        @keyframes fade-log {
+            0% {
+                opacity: 0;
+                transform: translateX(-6px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        .log-item .log-time {
+            color: rgba(255, 255, 255, 0.08);
+        }
+        .log-item .log-msg {
+            color: rgba(255, 255, 255, 0.2);
+        }
+        .log-item .log-msg.highlight {
+            color: #a78bfa;
+        }
+        .log-item .log-msg.warning {
+            color: #fbbf24;
+        }
+        .log-empty {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.04);
+            text-align: center;
+            padding: 10px 0;
+            font-style: italic;
+        }
+
+        /* ---------- 闪光 ---------- */
+        .flash-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 999;
+            background: radial-gradient(ellipse at center, rgba(140, 180, 255, 0.07), transparent 70%);
+            opacity: 0;
+            transition: opacity 0.05s;
+        }
+        .flash-overlay.active {
+            opacity: 1;
+            animation: flash-pulse 0.7s ease-out forwards;
+        }
+        @keyframes flash-pulse {
+            0% {
+                opacity: 0.8;
+                transform: scale(0.95);
+            }
+            100% {
+                opacity: 0;
+                transform: scale(1.15);
+            }
+        }
+
+        /* ---------- 响应式 ---------- */
+        @media (max-width: 700px) {
+            .container {
+                padding: 24px 18px 24px;
+                border-radius: 32px;
+            }
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+                background: transparent;
+                border: none;
+                padding: 0;
+            }
+            .control-group {
+                justify-content: center;
+            }
+            .control-group input[type="range"] {
+                width: 140px;
+            }
+            .thermo-area {
+                gap: 24px;
+                padding: 8px 0 4px;
+            }
+            .thermometer {
+                width: 40px;
+                height: 200px;
+            }
+            .temp-value {
+                font-size: 52px;
+            }
+            .temp-unit {
+                font-size: 18px;
+            }
+            .action-btn {
+                padding: 12px 20px;
+                font-size: 14px;
+                flex: 1;
+            }
+            .btn-reset {
+                flex: 1;
+                text-align: center;
+            }
+            .logo h1 {
+                font-size: 17px;
+            }
+            .header {
+                margin-bottom: 12px;
+            }
+            .progress-section {
+                margin: 10px 0 12px;
+            }
+            .log-section {
+                margin-top: 14px;
+                padding-top: 10px;
+            }
+            .thermometer-scale {
+                display: none;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .container {
+                padding: 16px 12px 18px;
+                border-radius: 24px;
+            }
+            .thermo-area {
+                gap: 16px;
+            }
+            .thermometer {
+                width: 32px;
+                height: 150px;
+            }
+            .temp-value {
+                font-size: 38px;
+            }
+            .temp-unit {
+                font-size: 14px;
+            }
+            .temp-state {
+                font-size: 11px;
+            }
+            .control-group input[type="range"] {
+                width: 100px;
+            }
+            .action-btn {
+                font-size: 12px;
+                padding: 10px 14px;
+            }
+            .btn-reset {
+                font-size: 12px;
+                padding: 10px 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="particleCanvas"></canvas>
+    <div class="flash-overlay" id="flashOverlay"></div>
+
+    <div class="container" id="appContainer">
+        <!-- 头部 -->
+        <div class="header">
+            <div class="logo">
+                <span class="logo-icon">❄️</span>
+                <h1>绝对零度冷却器</h1>
+            </div>
+            <div class="status-indicator">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusLabel">就绪</span>
+            </div>
+        </div>
+
+        <!-- 温度计 -->
+        <div class="thermo-area">
+            <div class="thermometer" id="thermometer">
+                <div class="thermometer-fill" id="thermoFill"></div>
+                <div class="thermometer-scale">
+                    <span>+50</span><span>0</span><span>-50</span><span>-100</span><span>-150</span><span>-200</span><span>-273</span>
+                </div>
+            </div>
+            <div class="temp-display">
+                <div class="temp-value" id="tempValue">37.00</div>
+                <div class="temp-unit">°C</div>
+                <div class="temp-state" id="tempState">▸ 分子运动活跃</div>
+            </div>
+        </div>
+
+        <!-- 进度条 -->
+        <div class="progress-section">
+            <div class="progress-track">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="progress-label">
+                <span>冷却进程</span>
+                <span class="status-text" id="progressStatus">就绪</span>
+            </div>
+        </div>
+
+        <!-- 控制条 -->
+        <div class="controls">
+            <div class="control-group">
+                <label for="durationSlider">冷却时长</label>
+                <input type="range" id="durationSlider" min="5" max="30" value="10" step="1" />
+                <span class="duration-value" id="durationDisplay">10</span>
+                <span class="duration-unit">秒</span>
+            </div>
+            <button class="action-btn pause-btn" id="btnPause" disabled>
+                <span class="icon">⏸</span> 暂停
+            </button>
+            <button class="action-btn" id="btnCool">
+                <span class="icon">🧊</span> 启动冷却
+            </button>
+            <button class="btn-reset" id="btnReset">⟳ 重置</button>
+        </div>
+
+        <!-- 日志 -->
+        <div class="log-section">
+            <div class="log-header">
+                <h3>📋 冷却日志</h3>
+                <button class="log-clear" id="logClear">清空</button>
+            </div>
+            <div class="log-list" id="logList">
+                <div class="log-empty">调整时长，点击「启动冷却」</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            const $ = (s) => document.querySelector(s);
+            const $$ = (s) => document.querySelectorAll(s);
+
+            // ---------- DOM ----------
+            const canvas = $('#particleCanvas');
+            const ctx = canvas.getContext('2d');
+            const thermoFill = $('#thermoFill');
+            const tempValue = $('#tempValue');
+            const tempState = $('#tempState');
+            const progressBar = $('#progressBar');
+            const progressStatus = $('#progressStatus');
+            const statusDot = $('#statusDot');
+            const statusLabel = $('#statusLabel');
+            const btnCool = $('#btnCool');
+            const btnPause = $('#btnPause');
+            const btnReset = $('#btnReset');
+            const logList = $('#logList');
+            const logClear = $('#logClear');
+            const flashOverlay = $('#flashOverlay');
+            const appContainer = $('#appContainer');
+            const durationSlider = $('#durationSlider');
+            const durationDisplay = $('#durationDisplay');
+
+            // ---------- 常量 ----------
+            const TEMP_START = 37;
+            const TEMP_ZERO = -273.15;
+            const TEMP_RANGE = TEMP_START - TEMP_ZERO;
+
+            // ---------- 状态 ----------
+            let isCooling = false;
+            let isZero = false;
+            let isPaused = false;
+            let animId = null;
+            let logs = [];
+            let currentTemp = TEMP_START;
+            let progress = 0;
+            let durationSec = 10; // 默认
+            let animStartTime = 0;
+            let pausedAtProgress = 0; // 0-1
+            let pausedAtTemp = TEMP_START;
+            let particleSpeedMul = 1;
+
+            // ---------- 粒子系统 ----------
+            let particles = [];
+            const PARTICLE_COUNT = 120;
+
+            function resizeCanvas() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+
+            class Particle {
+                constructor() { this.reset(); }
+                reset() {
+                    this.x = Math.random() * canvas.width;
+                    this.y = Math.random() * canvas.height;
+                    this.size = 1.5 + Math.random() * 3.5;
+                    this.baseSpeed = 0.12 + Math.random() * 0.2;
+                    this.vx = (Math.random() - 0.5) * this.baseSpeed;
+                    this.vy = (Math.random() - 0.5) * this.baseSpeed;
+                    this.opacity = 0.15 + Math.random() * 0.35;
+                    this.hue = 220 + Math.random() * 50;
+                    this.lightness = 50 + Math.random() * 25;
+                }
+                update(speedMul) {
+                    const s = speedMul || 1;
+                    this.x += this.vx * s;
+                    this.y += this.vy * s;
+                    if (this.x < -10) this.x = canvas.width + 10;
+                    if (this.x > canvas.width + 10) this.x = -10;
+                    if (this.y < -10) this.y = canvas.height + 10;
+                    if (this.y > canvas.height + 10) this.y = -10;
+                    this.vx += (Math.random() - 0.5) * 0.004 * s;
+                    this.vy += (Math.random() - 0.5) * 0.004 * s;
+                    const maxSpeed = this.baseSpeed * 1.8 * s;
+                    const sp = Math.hypot(this.vx, this.vy);
+                    if (sp > maxSpeed) {
+                        this.vx = (this.vx / sp) * maxSpeed;
+                        this.vy = (this.vy / sp) * maxSpeed;
+                    }
+                }
+                draw(ctx) {
+                    const alpha = this.opacity * (isZero ? 1.3 : 1);
+                    const hue = isZero ? 260 + Math.random() * 20 : this.hue;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fillStyle = `hsla(${hue}, 70%, ${this.lightness}%, ${Math.min(alpha, 0.7)})`;
+                    ctx.fill();
+                    if (isZero || isCooling) {
+                        ctx.shadowColor = `hsla(${hue}, 80%, 70%, 0.05)`;
+                        ctx.shadowBlur = 12;
+                        ctx.fill();
+                        ctx.shadowBlur = 0;
+                    }
+                }
+            }
+
+            function initParticles() {
+                particles = [];
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    particles.push(new Particle());
+                }
+            }
+            initParticles();
+
+            function animateParticles() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                const mul = isPaused ? 0.1 : particleSpeedMul;
+                for (const p of particles) {
+                    p.update(mul);
+                    p.draw(ctx);
+                }
+                requestAnimationFrame(animateParticles);
+            }
+            animateParticles();
+
+            function setParticleSpeed(mul) {
+                particleSpeedMul = mul;
+            }
+
+            // ---------- 温度更新 ----------
+            function updateTemperature(temp) {
+                currentTemp = temp;
+                const ratio = (temp - TEMP_ZERO) / TEMP_RANGE;
+                const fillHeight = Math.max(0, Math.min(1, 1 - ratio)) * 100;
+                thermoFill.style.height = fillHeight + '%';
+                const pos = Math.max(0, Math.min(1, 1 - ratio));
+                thermoFill.style.backgroundPosition = `0% ${pos * 100}%`;
+
+                const displayVal = temp.toFixed(2);
+                tempValue.textContent = displayVal;
+
+                let stateText = '';
+                let cls = '';
+                if (temp > 20) stateText = '▸ 分子运动活跃';
+                else if (temp > 0) stateText = '▸ 分子运动减缓';
+                else if (temp > -100) stateText = '▸ 接近冻结阈值';
+                else if (temp > -200) stateText = '▸ 量子效应显现';
+                else if (temp > -273) stateText = '▸ 逼近绝对零度';
+                else { stateText = '✦ 原子运动已停止';
+                    cls = 'zero-state'; }
+                tempState.textContent = stateText;
+                tempState.className = 'temp-state' + (cls ? ' ' + cls : '');
+
+                if (temp <= TEMP_ZERO + 0.5) {
+                    tempValue.className = 'temp-value zero';
+                } else if (temp < -100) {
+                    tempValue.className = 'temp-value cold';
+                } else {
+                    tempValue.className = 'temp-value';
+                }
+
+                if (temp <= TEMP_ZERO + 0.5) {
+                    thermoFill.classList.add('zero-glow');
+                } else {
+                    thermoFill.classList.remove('zero-glow');
+                }
+            }
+
+            function updateProgress(val) {
+                progress = Math.max(0, Math.min(1, val));
+                const pct = (progress * 100).toFixed(1);
+                progressBar.style.width = pct + '%';
+                if (isCooling && !isPaused) {
+                    progressStatus.textContent = `冷却中 ${pct}%`;
+                    progressStatus.className = 'status-text cooling';
+                } else if (isCooling && isPaused) {
+                    progressStatus.textContent = `已暂停 ${pct}%`;
+                    progressStatus.className = 'status-text paused';
+                } else if (isZero) {
+                    progressStatus.textContent = '❄️ 绝对零度达成';
+                    progressStatus.className = 'status-text done';
+                } else {
+                    progressStatus.textContent = '就绪';
+                    progressStatus.className = 'status-text';
+                }
+            }
+
+            function setStatus(mode, label) {
+                statusDot.className = 'status-dot' +
+                    (mode === 'cooling' ? ' cooling' : mode === 'zero' ? ' zero' : mode === 'paused' ? ' paused' : '');
+                statusLabel.textContent = label || '就绪';
+            }
+
+            // ---------- 闪光 ----------
+            function triggerFlash() {
+                flashOverlay.className = 'flash-overlay active';
+                setTimeout(() => { flashOverlay.className = 'flash-overlay'; }, 700);
+            }
+
+            // ---------- 日志 ----------
+            function renderLogs() {
+                if (logs.length === 0) {
+                    logList.innerHTML = '<div class="log-empty">调整时长，点击「启动冷却」</div>';
+                    return;
+                }
+                let html = '';
+                const items = logs.slice(-10).reverse();
+                for (const item of items) {
+                    const cls = item.isZero ? 'highlight' : item.isWarning ? 'warning' : '';
+                    html += `
+                        <div class="log-item">
+                            <span class="log-time">${item.time}</span>
+                            <span class="log-msg ${cls}">${item.msg}</span>
+                        </div>
+                    `;
+                }
+                logList.innerHTML = html;
+            }
+
+            function addLog(msg, isZero = false, isWarning = false) {
+                const now = new Date();
+                const timeStr = String(now.getHours()).padStart(2, '0') + ':' +
+                    String(now.getMinutes()).padStart(2, '0') + ':' +
+                    String(now.getSeconds()).padStart(2, '0');
+                logs.push({ time: timeStr, msg, isZero, isWarning });
+                renderLogs();
+            }
+
+            function clearLogs() {
+                logs = [];
+                renderLogs();
+            }
+
+            // ---------- 冷却核心 ----------
+            function startCooling() {
+                if (isCooling && !isPaused) return;
+                if (isZero) {
+                    resetAll(false);
+                    setTimeout(() => startCooling(), 150);
+                    return;
+                }
+
+                // 如果暂停中，则恢复
+                if (isPaused) {
+                    resumeCooling();
+                    return;
+                }
+
+                // 全新开始
+                isCooling = true;
+                isZero = false;
+                isPaused = false;
+                btnCool.disabled = true;
+                btnPause.disabled = false;
+                btnReset.disabled = true;
+                durationSlider.disabled = true;
+                appContainer.classList.add('cooling');
+                appContainer.classList.remove('absolute-zero', 'paused');
+
+                setStatus('cooling', '冷却中');
+                triggerFlash();
+
+                const startTemp = currentTemp;
+                const targetTemp = TEMP_ZERO;
+                const totalDuration = durationSec * 1000;
+                animStartTime = performance.now();
+                pausedAtProgress = 0;
+                pausedAtTemp = startTemp;
+
+                setParticleSpeed(2.0);
+                addLog('🧊 冷却启动，目标绝对零度');
+
+                function animateCool(now) {
+                    if (isPaused) {
+                        // 暂停时，继续请求下一帧以保持循环
+                        animId = requestAnimationFrame(animateCool);
+                        return;
+                    }
+                    const elapsed = now - animStartTime;
+                    let rawProgress = Math.min(elapsed / totalDuration, 1);
+                    // easeInOutCubic
+                    const ease = rawProgress < 0.5 ?
+                        4 * rawProgress * rawProgress * rawProgress :
+                        1 - Math.pow(-2 * rawProgress + 2, 3) / 2;
+
+                    // 叠加波动（±0.5°C 的小扰动）
+                    const noise = Math.sin(now / 300 + rawProgress * 10) * 0.3 * (1 - ease * 0.7);
+                    let current = startTemp + (targetTemp - startTemp) * ease + noise;
+                    // 钳制不能低于绝对零度
+                    if (current < TEMP_ZERO) current = TEMP_ZERO;
+
+                    updateTemperature(current);
+                    updateProgress(ease);
+
+                    const speedFactor = 1 + ease * 1.6;
+                    setParticleSpeed(speedFactor);
+
+                    if (rawProgress < 1) {
+                        animId = requestAnimationFrame(animateCool);
+                    } else {
+                        // 完成
+                        updateTemperature(TEMP_ZERO);
+                        updateProgress(1);
+                        isCooling = false;
+                        isZero = true;
+                        isPaused = false;
+                        btnCool.disabled = false;
+                        btnPause.disabled = true;
+                        btnReset.disabled = false;
+                        durationSlider.disabled = false;
+                        appContainer.classList.remove('cooling', 'paused');
+                        appContainer.classList.add('absolute-zero');
+
+                        setStatus('zero', '绝对零度');
+                        setParticleSpeed(0.8);
+                        triggerFlash();
+
+                        addLog('❄️ 冷却完成！温度：-273.15°C (绝对零度)', true);
+                        progressStatus.textContent = '❄️ 绝对零度达成';
+                        progressStatus.className = 'status-text done';
+                        animId = null;
+                        btnCool.textContent = '🧊 启动冷却';
+                    }
+                }
+
+                animId = requestAnimationFrame(animateCool);
+                btnCool.textContent = '⏳ 冷却中';
+            }
+
+            // 暂停
+            function pauseCooling() {
+                if (!isCooling || isPaused || isZero) return;
+                isPaused = true;
+                appContainer.classList.add('paused');
+                setStatus('paused', '已暂停');
+                progressStatus.textContent = `已暂停 ${(progress * 100).toFixed(1)}%`;
+                progressStatus.className = 'status-text paused';
+                btnPause.textContent = '▶ 继续';
+                btnCool.disabled = true; // 冷却按钮禁用，因为已经处于冷却状态
+                addLog('⏸ 冷却已暂停', false, true);
+                setParticleSpeed(0.2);
+            }
+
+            function resumeCooling() {
+                if (!isPaused) return;
+                isPaused = false;
+                appContainer.classList.remove('paused');
+                setStatus('cooling', '冷却中');
+                btnPause.textContent = '⏸ 暂停';
+                btnCool.disabled = true;
+                // 重置开始时间，从当前进度继续
+                const remaining = (1 - progress) * durationSec * 1000;
+                animStartTime = performance.now() - (durationSec * 1000 - remaining);
+                addLog('▶ 冷却继续', false, true);
+                setParticleSpeed(1 + progress * 1.6);
+                // 动画循环已经在运行，继续即可
+            }
+
+            // ---------- 重置 ----------
+            function resetAll(clearLog = true) {
+                if (isCooling && !isPaused) return; // 运行中不能重置
+                if (animId) {
+                    cancelAnimationFrame(animId);
+                    animId = null;
+                }
+                isCooling = false;
+                isZero = false;
+                isPaused = false;
+                btnCool.disabled = false;
+                btnPause.disabled = true;
+                btnReset.disabled = false;
+                durationSlider.disabled = false;
+                appContainer.classList.remove('cooling', 'absolute-zero', 'paused');
+
+                updateTemperature(TEMP_START);
+                updateProgress(0);
+                setStatus('', '就绪');
+                setParticleSpeed(1);
+                btnCool.textContent = '🧊 启动冷却';
+                btnPause.textContent = '⏸ 暂停';
+
+                if (clearLog) {
+                    clearLogs();
+                    addLog('⟳ 系统已重置，准备就绪');
+                }
+                tempValue.className = 'temp-value';
+                tempState.className = 'temp-state';
+                tempState.textContent = '▸ 分子运动活跃';
+                progressStatus.textContent = '就绪';
+                progressStatus.className = 'status-text';
+                thermoFill.classList.remove('zero-glow');
+            }
+
+            // ---------- 键盘 ----------
+            document.addEventListener('keydown', (e) => {
+                if (e.key === ' ' || e.key === 'Space') {
+                    e.preventDefault();
+                    if (!btnCool.disabled) btnCool.click();
+                } else if (e.key === 'p' || e.key === 'P') {
+                    if (!btnPause.disabled) btnPause.click();
+                } else if (e.key === 'r' || e.key === 'R') {
+                    if (!e.ctrlKey && !e.metaKey) {
+                        e.preventDefault();
+                        if (!btnReset.disabled) btnReset.click();
+                    }
+                }
+            });
+
+            // ---------- 事件绑定 ----------
+            btnCool.addEventListener('click', startCooling);
+            btnPause.addEventListener('click', () => {
+                if (isPaused) resumeCooling();
+                else pauseCooling();
+            });
+            btnReset.addEventListener('click', () => resetAll(true));
+            logClear.addEventListener('click', () => {
+                if (!isCooling) clearLogs();
+            });
+
+            durationSlider.addEventListener('input', function() {
+                const val = parseInt(this.value, 10);
+                durationDisplay.textContent = val;
+                durationSec = val;
+            });
+            durationSec = parseInt(durationSlider.value, 10);
+            durationDisplay.textContent = durationSec;
+
+            // ---------- 初始化 ----------
+            function init() {
+                updateTemperature(TEMP_START);
+                updateProgress(0);
+                setStatus('', '就绪');
+                btnPause.disabled = true;
+                addLog('🔄 系统启动，准备就绪');
+                console.log('❄️ 绝对零度冷却器 · 增强版');
+                console.log('📖 空格=启动/继续  P=暂停/继续  R=重置');
+            }
+
+            window.addEventListener('resize', () => {
+                resizeCanvas();
+                for (const p of particles) {
+                    p.x = Math.random() * canvas.width;
+                    p.y = Math.random() * canvas.height;
+                }
+            });
+
+            init();
+
+        })();
+    </script>
+
+</body>
+</html>
