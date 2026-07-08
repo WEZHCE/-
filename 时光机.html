@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>⏳ 抽象时间穿越机</title>
+    <style>
+        /* ---------- 全局重置 ---------- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', Roboto, sans-serif;
+            min-height: 100vh;
+            background: #0b0d17;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background-image: radial-gradient(ellipse at 30% 40%, rgba(20, 40, 100, 0.4) 0%, transparent 60%),
+                radial-gradient(ellipse at 70% 70%, rgba(80, 20, 80, 0.3) 0%, transparent 50%);
+            overflow: hidden;
+        }
+
+        /* ---------- 粒子背景 ---------- */
+        .particles {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+        .particle {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: rgba(120, 180, 255, 0.12);
+            border-radius: 50%;
+            animation: float-particle linear infinite;
+        }
+        @keyframes float-particle {
+            0% {
+                transform: translateY(100vh) scale(0.5);
+                opacity: 0;
+            }
+            10% {
+                opacity: 1;
+            }
+            90% {
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(-10vh) scale(1.2);
+                opacity: 0;
+            }
+        }
+
+        /* ---------- 主容器 ---------- */
+        .container {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 640px;
+            background: rgba(10, 14, 30, 0.7);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border-radius: 48px;
+            padding: 36px 40px 40px;
+            border: 1px solid rgba(100, 160, 255, 0.08);
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+            transition: border-color 0.5s;
+        }
+        .container.is-traveling {
+            border-color: rgba(100, 200, 255, 0.25);
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.7), 0 0 60px rgba(60, 180, 255, 0.05);
+        }
+
+        /* ---------- 头部 ---------- */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .logo-icon {
+            font-size: 28px;
+            filter: drop-shadow(0 0 16px rgba(100, 180, 255, 0.3));
+            animation: pulse-logo 4s ease-in-out infinite;
+        }
+        @keyframes pulse-logo {
+            0%,
+            100% {
+                transform: scale(1) rotate(0deg);
+            }
+            50% {
+                transform: scale(1.05) rotate(4deg);
+            }
+        }
+        .logo h1 {
+            font-size: 22px;
+            font-weight: 600;
+            background: linear-gradient(135deg, #b6c8ff, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 0.5px;
+        }
+        .badge {
+            font-size: 12px;
+            padding: 4px 14px;
+            border-radius: 30px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            color: rgba(255, 255, 255, 0.25);
+            letter-spacing: 1px;
+        }
+
+        /* ---------- 时间显示 ---------- */
+        .time-display {
+            text-align: center;
+            padding: 8px 0 4px;
+            position: relative;
+        }
+        .time-main {
+            font-size: 72px;
+            font-weight: 300;
+            font-family: 'JetBrains Mono', 'Courier New', monospace;
+            letter-spacing: 6px;
+            color: #eef5ff;
+            text-shadow: 0 0 40px rgba(60, 140, 255, 0.06);
+            line-height: 1.1;
+            transition: 0.15s;
+        }
+        .time-main .sec {
+            color: rgba(255, 255, 255, 0.25);
+            font-size: 0.65em;
+            letter-spacing: 2px;
+        }
+        .time-sub {
+            margin-top: 4px;
+            font-size: 14px;
+            color: rgba(255, 255, 255, 0.15);
+            letter-spacing: 1px;
+        }
+        .time-sub .real {
+            color: rgba(255, 255, 255, 0.2);
+        }
+
+        /* ---------- 进度条 ---------- */
+        .progress-section {
+            margin: 24px 0 28px;
+            position: relative;
+        }
+        .progress-track {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.04);
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+        }
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            border-radius: 10px;
+            background: linear-gradient(90deg, #4f8cff, #a78bfa, #f472b6);
+            background-size: 200% 100%;
+            transition: width 0.05s linear;
+            box-shadow: 0 0 20px rgba(79, 140, 255, 0.15);
+        }
+        .progress-bar.active-glow {
+            animation: shimmer-progress 1.2s ease-in-out infinite alternate;
+        }
+        @keyframes shimmer-progress {
+            0% {
+                background-position: 0% 0%;
+            }
+            100% {
+                background-position: 100% 0%;
+            }
+        }
+        .progress-label {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.15);
+            letter-spacing: 1px;
+            font-weight: 300;
+        }
+        .progress-label .status-text {
+            color: rgba(255, 255, 255, 0.3);
+            transition: 0.3s;
+        }
+        .progress-label .status-text.traveling {
+            color: #8ab4ff;
+        }
+
+        /* ---------- 控制区域 ---------- */
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            margin: 10px 0 16px;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            background: rgba(255, 255, 255, 0.02);
+            padding: 6px 18px 6px 16px;
+            border-radius: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.04);
+        }
+        .control-group label {
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.25);
+            letter-spacing: 0.5px;
+            white-space: nowrap;
+        }
+        .control-group input[type="range"] {
+            width: 140px;
+            height: 4px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 4px;
+            outline: none;
+            transition: 0.2s;
+        }
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #8ab4ff, #6a8cff);
+            cursor: pointer;
+            box-shadow: 0 0 16px rgba(100, 160, 255, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+        .control-group input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #8ab4ff;
+            cursor: pointer;
+            border: none;
+        }
+        .control-group .duration-value {
+            font-family: 'Courier New', monospace;
+            font-size: 18px;
+            font-weight: 500;
+            color: #e0edff;
+            min-width: 50px;
+            text-align: center;
+        }
+        .control-group .duration-unit {
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.2);
+            margin-left: -6px;
+        }
+
+        .action-btn {
+            padding: 14px 44px;
+            border-radius: 60px;
+            border: none;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.3s;
+            font-family: inherit;
+            letter-spacing: 1.5px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: linear-gradient(135deg, #0a2a4a, #0a3e6a);
+            color: #7dd3fc;
+            box-shadow: 0 4px 24px rgba(60, 160, 255, 0.15);
+            flex: 0 1 auto;
+            justify-content: center;
+        }
+        .action-btn:not(:disabled):hover {
+            box-shadow: 0 8px 36px rgba(60, 160, 255, 0.3);
+            transform: translateY(-2px);
+            color: #bae6fd;
+        }
+        .action-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            transform: scale(0.96) !important;
+            filter: grayscale(0.5);
+        }
+        .action-btn:not(:disabled):active {
+            transform: scale(0.94);
+        }
+
+        .btn-reset {
+            padding: 12px 24px;
+            border-radius: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            background: rgba(255, 255, 255, 0.02);
+            color: rgba(255, 255, 255, 0.2);
+            font-size: 13px;
+            cursor: pointer;
+            transition: 0.25s;
+            font-family: inherit;
+            backdrop-filter: blur(4px);
+            min-width: 80px;
+        }
+        .btn-reset:not(:disabled):hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: rgba(255, 255, 255, 0.5);
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+        .btn-reset:disabled {
+            opacity: 0.2;
+            cursor: not-allowed;
+        }
+
+        /* ---------- 日志 ---------- */
+        .log-section {
+            margin-top: 28px;
+            border-top: 1px solid rgba(255, 255, 255, 0.03);
+            padding-top: 18px;
+        }
+        .log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .log-header h3 {
+            font-size: 12px;
+            font-weight: 400;
+            color: rgba(255, 255, 255, 0.15);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .log-clear {
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.08);
+            background: none;
+            border: none;
+            cursor: pointer;
+            transition: 0.2s;
+            font-family: inherit;
+            padding: 2px 10px;
+            border-radius: 12px;
+        }
+        .log-clear:hover {
+            color: rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.04);
+        }
+        .log-list {
+            max-height: 90px;
+            overflow-y: auto;
+            padding-right: 4px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .log-list::-webkit-scrollbar {
+            width: 3px;
+        }
+        .log-list::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+        }
+        .log-item {
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.2);
+            font-family: 'Courier New', monospace;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.01);
+            display: flex;
+            justify-content: space-between;
+            animation: fade-in 0.3s ease;
+        }
+        @keyframes fade-in {
+            0% {
+                opacity: 0;
+                transform: translateX(-6px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        .log-item .log-delta {
+            font-size: 12px;
+            padding: 0 8px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.03);
+            color: #60a5fa;
+        }
+        .log-empty {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.06);
+            text-align: center;
+            padding: 12px 0;
+            font-style: italic;
+        }
+
+        /* ---------- 闪光 ---------- */
+        .flash-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 999;
+            background: radial-gradient(ellipse at center, rgba(120, 200, 255, 0.06), transparent 70%);
+            opacity: 0;
+            transition: opacity 0.05s;
+        }
+        .flash-overlay.active {
+            opacity: 1;
+            animation: flash-pulse 0.6s ease-out forwards;
+        }
+        @keyframes flash-pulse {
+            0% {
+                opacity: 0.6;
+                transform: scale(0.96);
+            }
+            100% {
+                opacity: 0;
+                transform: scale(1.1);
+            }
+        }
+
+        /* ---------- 响应式 ---------- */
+        @media (max-width: 600px) {
+            .container {
+                padding: 28px 18px 30px;
+                border-radius: 32px;
+            }
+            .time-main {
+                font-size: 48px;
+                letter-spacing: 4px;
+            }
+            .controls {
+                flex-direction: column;
+                gap: 16px;
+            }
+            .control-group {
+                width: 100%;
+                justify-content: center;
+                padding: 8px 16px;
+            }
+            .control-group input[type="range"] {
+                width: 120px;
+            }
+            .action-btn {
+                width: 100%;
+                padding: 14px 20px;
+                font-size: 16px;
+            }
+            .btn-reset {
+                width: 100%;
+                justify-content: center;
+            }
+            .header {
+                margin-bottom: 12px;
+            }
+            .progress-section {
+                margin: 18px 0 20px;
+            }
+        }
+
+        @media (max-width: 400px) {
+            .time-main {
+                font-size: 34px;
+                letter-spacing: 2px;
+            }
+            .container {
+                padding: 20px 12px 22px;
+            }
+            .control-group input[type="range"] {
+                width: 80px;
+            }
+            .control-group .duration-value {
+                font-size: 16px;
+                min-width: 40px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 粒子背景 -->
+    <div class="particles" id="particles"></div>
+
+    <!-- 闪光 -->
+    <div class="flash-overlay" id="flashOverlay"></div>
+
+    <!-- 主容器 -->
+    <div class="container" id="appContainer">
+        <!-- 头部 -->
+        <div class="header">
+            <div class="logo">
+                <span class="logo-icon">⏳</span>
+                <h1>时间穿越机</h1>
+            </div>
+            <span class="badge">⚡ 抽象版</span>
+        </div>
+
+        <!-- 时间显示（始终为真实时间） -->
+        <div class="time-display">
+            <div class="time-main" id="timeDisplay">
+                <span id="hours">00</span>:<span id="minutes">00</span>:<span class="sec" id="seconds">00</span>
+            </div>
+            <div class="time-sub">
+                <span class="real" id="realTimeRef">⏱ 真实时间</span>
+            </div>
+        </div>
+
+        <!-- 进度条 -->
+        <div class="progress-section">
+            <div class="progress-track">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="progress-label">
+                <span>◀ 过去</span>
+                <span class="status-text" id="progressStatus">就绪</span>
+                <span>未来 ▶</span>
+            </div>
+        </div>
+
+        <!-- 控制区域 -->
+        <div class="controls">
+            <div class="control-group">
+                <label for="durationSlider">穿越时长</label>
+                <input type="range" id="durationSlider" min="1" max="60" value="5" step="1" />
+                <span class="duration-value" id="durationDisplay">5</span>
+                <span class="duration-unit">秒</span>
+            </div>
+            <button class="action-btn" id="btnTravel">
+                <span>⏳</span> 开始穿越
+            </button>
+            <button class="btn-reset" id="btnReset">↺ 重置</button>
+        </div>
+
+        <!-- 日志 -->
+        <div class="log-section">
+            <div class="log-header">
+                <h3>📜 穿越日志</h3>
+                <button class="log-clear" id="logClear">清空</button>
+            </div>
+            <div class="log-list" id="logList">
+                <div class="log-empty">调整时长，点击「开始穿越」体验</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            // ---------- DOM 引用 ----------
+            const $ = (s) => document.querySelector(s);
+            const $$ = (s) => document.querySelectorAll(s);
+
+            const hoursEl = $('#hours');
+            const minutesEl = $('#minutes');
+            const secondsEl = $('#seconds');
+            const realTimeRef = $('#realTimeRef');
+            const progressBar = $('#progressBar');
+            const progressStatus = $('#progressStatus');
+            const durationSlider = $('#durationSlider');
+            const durationDisplay = $('#durationDisplay');
+            const btnTravel = $('#btnTravel');
+            const btnReset = $('#btnReset');
+            const logList = $('#logList');
+            const logClear = $('#logClear');
+            const flashOverlay = $('#flashOverlay');
+            const appContainer = $('#appContainer');
+
+            // ---------- 状态 ----------
+            let isTraveling = false;
+            let animFrameId = null;
+            let logs = [];
+
+            // 当前设定的穿越时长（秒）
+            let travelDurationSec = 5;
+
+            // ---------- 辅助 ----------
+            function pad(n) {
+                return String(n).padStart(2, '0');
+            }
+
+            function formatTimeFromDate(d) {
+                return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+            }
+
+            // ---------- UI 更新 ----------
+            function updateDisplay() {
+                const now = new Date();
+                hoursEl.textContent = pad(now.getHours());
+                minutesEl.textContent = pad(now.getMinutes());
+                secondsEl.textContent = pad(now.getSeconds());
+                realTimeRef.textContent = '⏱ 真实时间 ' + formatTimeFromDate(now);
+            }
+
+            function updateProgress(value) {
+                // value: 0 ~ 1
+                const percent = Math.min(Math.max(value, 0), 1) * 100;
+                progressBar.style.width = percent + '%';
+                if (isTraveling) {
+                    const pct = Math.round(percent);
+                    progressStatus.textContent = '穿越中 ' + pct + '%';
+                    progressStatus.className = 'status-text traveling';
+                } else {
+                    progressStatus.textContent = '就绪';
+                    progressStatus.className = 'status-text';
+                }
+            }
+
+            function resetProgress() {
+                progressBar.style.width = '0%';
+                progressStatus.textContent = '就绪';
+                progressStatus.className = 'status-text';
+            }
+
+            // ---------- 日志 ----------
+            function renderLogs() {
+                if (logs.length === 0) {
+                    logList.innerHTML = '<div class="log-empty">还没有穿越记录，开始你的时间之旅吧 ✨</div>';
+                    return;
+                }
+                let html = '';
+                const items = logs.slice(-10).reverse();
+                for (const item of items) {
+                    html += `
+                        <div class="log-item">
+                            <span>${item.time}</span>
+                            <span class="log-delta">+${item.durationSec}s</span>
+                        </div>
+                    `;
+                }
+                logList.innerHTML = html;
+            }
+
+            function addLog(durationSec) {
+                const now = new Date();
+                const timeStr = formatTimeFromDate(now);
+                logs.push({ time: timeStr, durationSec: durationSec });
+                renderLogs();
+            }
+
+            function clearLogs() {
+                logs = [];
+                renderLogs();
+            }
+
+            // ---------- 闪光 ----------
+            function triggerFlash() {
+                flashOverlay.className = 'flash-overlay active';
+                setTimeout(() => {
+                    flashOverlay.className = 'flash-overlay';
+                }, 600);
+            }
+
+            // ---------- 穿越核心 ----------
+            function startTravel() {
+                if (isTraveling) return;
+
+                const durationMs = travelDurationSec * 1000;
+                const startTime = performance.now();
+
+                isTraveling = true;
+                btnTravel.disabled = true;
+                btnReset.disabled = true;
+                durationSlider.disabled = true;
+                appContainer.classList.add('is-traveling');
+
+                // 触发闪光
+                triggerFlash();
+
+                progressStatus.textContent = '穿越中 0%';
+                progressStatus.className = 'status-text traveling';
+
+                if (animFrameId) {
+                    cancelAnimationFrame(animFrameId);
+                    animFrameId = null;
+                }
+
+                function animate(now) {
+                    const elapsed = now - startTime;
+                    let progress = Math.min(elapsed / durationMs, 1);
+                    // easeInOutCubic
+                    const eased = progress < 0.5 ?
+                        4 * progress * progress * progress :
+                        1 - Math.pow(-2 * progress + 2, 3) / 2;
+
+                    updateProgress(eased);
+
+                    if (progress < 1) {
+                        animFrameId = requestAnimationFrame(animate);
+                    } else {
+                        // 完成
+                        updateProgress(1);
+                        // 记录日志
+                        addLog(travelDurationSec);
+                        // 完成状态
+                        isTraveling = false;
+                        btnTravel.disabled = false;
+                        btnReset.disabled = false;
+                        durationSlider.disabled = false;
+                        appContainer.classList.remove('is-traveling');
+
+                        progressStatus.textContent = '穿越完成 ✓';
+                        progressStatus.className = 'status-text';
+
+                        triggerFlash();
+                        animFrameId = null;
+                    }
+                }
+
+                animFrameId = requestAnimationFrame(animate);
+            }
+
+            // ---------- 重置 ----------
+            function resetAll() {
+                if (isTraveling) return;
+                // 重置进度条，清空日志（可选）
+                resetProgress();
+                clearLogs();
+                // 加一条重置日志
+                const now = new Date();
+                logs.push({ time: formatTimeFromDate(now), durationSec: 0, isReset: true });
+                renderLogs();
+                triggerFlash();
+                btnTravel.disabled = false;
+                btnReset.disabled = false;
+                durationSlider.disabled = false;
+                appContainer.classList.remove('is-traveling');
+                progressStatus.textContent = '已重置';
+                progressStatus.className = 'status-text';
+            }
+
+            // ---------- 生成粒子 ----------
+            function createParticles() {
+                const container = document.getElementById('particles');
+                for (let i = 0; i < 60; i++) {
+                    const p = document.createElement('div');
+                    p.className = 'particle';
+                    const size = 2 + Math.random() * 4;
+                    p.style.width = size + 'px';
+                    p.style.height = size + 'px';
+                    p.style.left = Math.random() * 100 + '%';
+                    p.style.animationDuration = (15 + Math.random() * 25) + 's';
+                    p.style.animationDelay = (Math.random() * 20) + 's';
+                    p.style.opacity = 0.1 + Math.random() * 0.3;
+                    container.appendChild(p);
+                }
+            }
+
+            // ---------- 初始化 ----------
+            function init() {
+                createParticles();
+
+                // 初始显示
+                updateDisplay();
+                resetProgress();
+
+                // 每秒更新真实时间
+                setInterval(updateDisplay, 1000);
+
+                // 滑块联动
+                durationSlider.addEventListener('input', function() {
+                    const val = parseInt(this.value, 10);
+                    durationDisplay.textContent = val;
+                    travelDurationSec = val;
+                });
+                // 初始值
+                travelDurationSec = parseInt(durationSlider.value, 10);
+                durationDisplay.textContent = travelDurationSec;
+
+                // 事件绑定
+                btnTravel.addEventListener('click', startTravel);
+                btnReset.addEventListener('click', resetAll);
+                logClear.addEventListener('click', clearLogs);
+
+                // 键盘快捷键：空格触发穿越，R重置
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === ' ' || e.key === 'Space') {
+                        e.preventDefault();
+                        if (!btnTravel.disabled) btnTravel.click();
+                    } else if (e.key === 'r' || e.key === 'R') {
+                        if (!e.ctrlKey && !e.metaKey) {
+                            e.preventDefault();
+                            if (!btnReset.disabled) btnReset.click();
+                        }
+                    }
+                });
+
+                // 初始日志
+                const now = new Date();
+                logs.push({
+                    time: formatTimeFromDate(now),
+                    durationSec: 0,
+                    isWelcome: true
+                });
+                renderLogs();
+
+                console.log('⏳ 抽象时间穿越机已启动！');
+                console.log('📖 调整穿越时长，点击按钮或按空格键开始。');
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+
+        })();
+    </script>
+
+</body>
+</html>
